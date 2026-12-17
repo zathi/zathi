@@ -22,7 +22,6 @@ every image here is built on [livery](https://github.com/zathi/livery), my desig
 - the ground is asphalt, matte with a little grain
 - light is state: nothing here glows just to decorate
 - colour is a flag, so the numbers stay in greys
-- from 22 h to 6 h my time the page turns warm and dim, like livery's night light
 - nothing moves unless something is changing
 
 an action rebuilds the images every hour from the livery tokens, so a change in livery shows up here on its own

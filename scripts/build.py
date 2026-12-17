@@ -43,12 +43,7 @@ def palette(tokens, theme):
         "select": t["signal.select"],
     }
     # neutral ramp for data, darkest to brightest step on this ground
-    p["night"] = t["signal.night"]
-    if theme == "night":
-        p["ramp"] = [t["bg.control"], t["line.default"], t["text.tertiary"],
-                     t["text.secondary"], t["text.primary"]]
-        p["grain"] = (1, 0.95, 0.85, 0.3, -0.15)
-    elif theme == "dark":
+    if theme == "dark":
         p["ramp"] = [t["bg.control"], t["line.default"], t["data.3"],
                      t["data.2"], t["data.1"]]
         p["grain"] = (1, 1, 1, 0.3, -0.15)  # light specks only, mean stays near asphalt
@@ -207,10 +202,6 @@ def header(p, data, theme):
     now = dt.datetime.fromisoformat(data["now"].replace("Z", "+00:00"))
     s = Svg(W, 300, p, "zathi: always one more lap to go")
     s.t(48, 64, data["login"].upper(), "mono", 11, p["tertiary"], spacing=1.6)
-    if data.get("night"):
-        label = "night light is on"
-        s.t(W - 48, 64, label, "sans", 13, p["secondary"], "end")
-        s.add('<circle cx="%.1f" cy="59.5" r="4" fill="%s"/>' % (W - 48 - len(label) * 5.4 - 12, p["night"]))
     s.t(44, 168, data["login"], "light", 96, p["primary"], spacing=-3)
     s.t(48, 214, "always one more lap to go", "sans", 18, p["secondary"])
     if data.get("commits"):
@@ -337,13 +328,9 @@ def main():
     else:
         data = fetch(os.environ["GH_TOKEN"])
     data["livery_version"] = tokens.get("version", "0.1")
-    hour = local(data["now"]).hour
-    night = os.environ.get("NIGHT")
-    data["night"] = (night == "1") if night in ("0", "1") else (hour >= 22 or hour < 6)
     os.makedirs(OUT, exist_ok=True)
     for theme in ("dark", "light"):
-        # at night both variants turn into livery's night theme
-        p = palette(tokens, "night" if data["night"] else theme)
+        p = palette(tokens, theme)
         for name, fn in (("header", header), ("livery", livery_strip), ("activity", activity)):
             with open(os.path.join(OUT, "%s-%s.svg" % (name, theme)), "w") as f:
                 f.write(fn(p, data, theme))
