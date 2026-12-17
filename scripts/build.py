@@ -91,9 +91,7 @@ class Svg:
         css = "".join(font_face(f, file, self.text[k]) for f, file, k in faces if self.text[k])
         css += (
             "text{font-feature-settings:'tnum'}"
-            ".breathe{animation:breathe 2400ms %s infinite alternate}"
-            "@keyframes breathe{from{opacity:.35}to{opacity:1}}"
-            "@media (prefers-reduced-motion:reduce){.breathe{animation:none;opacity:1}}" % p["ease"])
+            )
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" role="img" aria-label="%s">'
             '<title>%s</title><style>%s</style>'
@@ -102,36 +100,13 @@ class Svg:
             '<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="1" stitchTiles="stitch"/>'
             '<feColorMatrix values="0 0 0 0 %s  0 0 0 0 %s  0 0 0 0 %s  %s 0 0 0 %s"/>'
             '</filter>'
-            '<filter id="glow" x="-20%%" y="-60%%" width="140%%" height="220%%">'
-            '<feGaussianBlur stdDeviation="3" result="a"/><feGaussianBlur stdDeviation="9" result="b"/>'
-            '<feGaussianBlur stdDeviation="20" result="c"/>'
-            '<feComponentTransfer in="a" result="a2"><feFuncA type="linear" slope=".85"/></feComponentTransfer>'
-            '<feComponentTransfer in="b" result="b2"><feFuncA type="linear" slope=".5"/></feComponentTransfer>'
-            '<feComponentTransfer in="c" result="c2"><feFuncA type="linear" slope=".22"/></feComponentTransfer>'
-            '<feMerge><feMergeNode in="c2"/><feMergeNode in="b2"/><feMergeNode in="a2"/></feMerge>'
-            '</filter></defs>'
+            '</defs>'
             '<rect width="100%%" height="100%%" rx="16" fill="%s"/>'
             '<rect width="100%%" height="100%%" rx="16" filter="url(#grain)"/>'
             '%s</svg>'
             % (self.w, self.h, self.w, self.h, html.escape(self.title), html.escape(self.title), css,
                *p["grain"], p["ground"], "".join(self.body)))
 
-
-def mix_white(hex_, amount=0.3):
-    r, g, b = (int(hex_[i:i + 2], 16) for i in (1, 3, 5))
-    m = lambda c: round(c + (255 - c) * amount)
-    return "#%02X%02X%02X" % (m(r), m(g), m(b))
-
-
-def lit_ring(svg, x, y, w, h, colour, breathe=False, theme="dark"):
-    """A lit component: 1.5 px ring in its signal colour, glow spreading outward, nothing fills."""
-    rim = mix_white(colour) if theme == "dark" else colour
-    cls = ' class="breathe"' if breathe else ""
-    if theme == "dark":
-        svg.add('<g%s><rect x="%s" y="%s" width="%s" height="%s" rx="10" fill="none" stroke="%s" stroke-width="2" filter="url(#glow)"/></g>'
-                % (cls, x, y, w, h, colour))
-    svg.add('<rect x="%s" y="%s" width="%s" height="%s" rx="10" fill="%s" stroke="%s" stroke-width="1.5"/>'
-            % (x, y, w, h, svg.p["ground"], rim))
 
 # ---------------------------------------------------------------- data
 
@@ -166,32 +141,11 @@ def fetch(token):
             langs[e["node"]["name"]] = langs.get(e["node"]["name"], 0) + e["size"]
         if r["name"] == LOGIN or len(repos) >= 4:
             continue
-        state = "idle"
-        try:
-            runs = gh("https://api.github.com/repos/%s/%s/actions/runs?per_page=1" % (LOGIN, r["name"]), token)["workflow_runs"]
-            if runs:
-                run = runs[0]
-                if run["status"] != "completed":
-                    state = "running"
-                elif run["conclusion"] == "success":
-                    state = "passing"
-                elif run["conclusion"] in ("failure", "timed_out", "startup_failure"):
-                    state = "failing"
-        except Exception:
-            pass
-        repos.append({"name": r["name"], "description": r["description"] or "", "pushed": r["pushedAt"], "state": state})
+        repos.append({"name": r["name"], "description": r["description"] or "", "pushed": r["pushedAt"]})
     return {"login": u["login"], "days": days, "repos": repos, "languages": langs,
             "now": dt.datetime.now(dt.timezone.utc).isoformat()}
 
 # ---------------------------------------------------------------- pieces
-
-def ago(iso, now):
-    s = (now - dt.datetime.fromisoformat(iso.replace("Z", "+00:00"))).total_seconds()
-    for unit, n in (("d", 86400), ("h", 3600), ("min", 60)):
-        if s >= n:
-            return "%d %s ago" % (s // n, unit)
-    return "just now"
-
 
 def header(p, data, theme):
     s = Svg(W, 280, p, "zathi: always one more lap to go")
@@ -199,39 +153,6 @@ def header(p, data, theme):
     s.t(W - 48, 64, "BUILT ON LIVERY", "mono", 11, p["tertiary"], "end", 1.6)
     s.t(44, 168, data["login"], "light", 96, p["primary"], spacing=-3)
     s.t(48, 222, "always one more lap to go", "sans", 18, p["secondary"])
-    return s.render()
-
-
-STATE = {"running": ("ask", True), "failing": ("critical", False), "passing": ("ok", False), "idle": (None, False)}
-
-
-def status(p, data, theme):
-    now = dt.datetime.fromisoformat(data["now"].replace("Z", "+00:00"))
-    rows = data["repos"]
-    row_h, top = 52, 76
-    s = Svg(W, top + row_h * len(rows) + 32, p, "repository status")
-    s.t(48, 48, "STATUS", "mono", 11, p["tertiary"], spacing=1.6)
-    s.t(W - 48, 48, "updated " + now.strftime("%d %b, %H:%M utc").lower(), "mono", 11, p["tertiary"], "end")
-    for i, r in enumerate(rows):
-        y = top + i * row_h
-        flag, breathe = STATE[r["state"]]
-        if flag in ("ask", "critical"):
-            lit_ring(s, 32, y, W - 64, row_h - 8, p[flag], breathe, theme)
-        elif i:
-            s.add('<line x1="48" x2="%d" y1="%s" y2="%s" stroke="%s"/>' % (W - 48, y - 4, y - 4, p["subtle"]))
-        cy = y + (row_h - 8) / 2 + 5
-        s.t(52, cy, r["name"], "medium", 15, p["primary"])
-        name_w = len(r["name"]) * 8.6 + 68
-        desc = r["description"].rstrip(".").lower()
-        if len(desc) > 46:
-            desc = desc[:45].rstrip() + "…"
-        s.t(name_w, cy, desc, "sans", 13, p["tertiary"])
-        right = "%s · %s" % (r["state"], ago(r["pushed"], now))
-        s.t(W - 52, cy, right, "sans", 13, p["secondary"], "end")
-        if flag:
-            dx = W - 52 - len(right) * 6.9 - 14
-            cls = ' class="breathe"' if breathe else ""
-            s.add('<circle%s cx="%.1f" cy="%.1f" r="4" fill="%s"/>' % (cls, dx, cy - 4.5, p[flag]))
     return s.render()
 
 
@@ -269,6 +190,8 @@ def activity(p, data, theme):
     h = gy + 7 * (cell + gap) + 150
     s = Svg(W, h, p, "a year of contributions")
     s.t(48, 48, "ACTIVITY", "mono", 11, p["tertiary"], spacing=1.6)
+    now = dt.datetime.fromisoformat(data["now"].replace("Z", "+00:00"))
+    s.t(W - 48, 48, "updated " + now.strftime("%d %b, %H:%M utc").lower(), "mono", 11, p["tertiary"], "end")
     stats = [("%s" % format(total, ","), "contributions this year"),
              ("%d d" % longest, "longest streak"), ("%d d" % current, "current streak")]
     for i, (big, small) in enumerate(stats):
@@ -316,7 +239,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     for theme in ("dark", "light"):
         p = palette(tokens, theme)
-        for name, fn in (("header", header), ("status", status), ("activity", activity)):
+        for name, fn in (("header", header), ("activity", activity)):
             with open(os.path.join(OUT, "%s-%s.svg" % (name, theme)), "w") as f:
                 f.write(fn(p, data, theme))
     print("built", len(os.listdir(OUT)), "images")
