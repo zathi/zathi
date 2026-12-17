@@ -4,6 +4,11 @@
 </picture>
 
 <picture>
+  <source media="(prefers-color-scheme: light)" srcset="img/livery-light.svg">
+  <img src="img/livery-dark.svg" width="100%" alt="built on livery, its version and its five flags">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: light)" srcset="img/activity-light.svg">
   <img src="img/activity-dark.svg" width="100%" alt="a year of contributions and the languages I write">
 </picture>

@@ -113,7 +113,7 @@ class Svg:
 GQL = """
 query($login:String!){
   user(login:$login){
-    login name
+    login name id
     contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}
     repositories(first:100, ownerAffiliations:OWNER, privacy:PUBLIC, isFork:false, orderBy:{field:PUSHED_AT,direction:DESC}){
       nodes{ name description pushedAt
@@ -132,8 +132,37 @@ def gh(url, token, body=None):
         return json.load(r)
 
 
+GQL_COMMITS = """
+query($login:String!, $id:ID!, $since:GitTimestamp!){
+  user(login:$login){
+    repositories(first:30, ownerAffiliations:OWNER, privacy:PUBLIC, isFork:false, orderBy:{field:PUSHED_AT,direction:DESC}){
+      nodes{ name defaultBranchRef{ target{ ... on Commit{
+        history(first:100, since:$since, author:{id:$id}){ nodes{ committedDate messageHeadline } } } } } }
+    }
+  }
+}"""
+
+
 def fetch(token):
     u = gh("https://api.github.com/graphql", token, {"query": GQL, "variables": {"login": LOGIN}})["data"]["user"]
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    c = gh("https://api.github.com/graphql", token, {"query": GQL_COMMITS,
+           "variables": {"login": LOGIN, "id": u["id"], "since": since}})["data"]["user"]
+    commits = []
+    for r in c["repositories"]["nodes"]:
+        ref = r["defaultBranchRef"]
+        for n in ((ref or {}).get("target") or {}).get("history", {}).get("nodes", []):
+            msg = n["messageHeadline"]
+            if r["name"] == LOGIN and msg == "rebuild profile images":
+                continue
+            commits.append({"repo": r["name"], "message": msg, "date": n["committedDate"]})
+    commits.sort(key=lambda x: x["date"], reverse=True)
+    livery_changed = None
+    try:
+        livery_changed = gh("https://api.github.com/repos/%s/livery/commits?path=tokens&per_page=1" % LOGIN,
+                            token)[0]["commit"]["committer"]["date"]
+    except Exception:
+        pass
     days = [d for w in u["contributionsCollection"]["contributionCalendar"]["weeks"] for d in w["contributionDays"]]
     repos, langs = [], {}
     for r in u["repositories"]["nodes"]:
@@ -143,16 +172,61 @@ def fetch(token):
             continue
         repos.append({"name": r["name"], "description": r["description"] or "", "pushed": r["pushedAt"]})
     return {"login": u["login"], "days": days, "repos": repos, "languages": langs,
+            "commits": commits, "livery_changed": livery_changed,
             "now": dt.datetime.now(dt.timezone.utc).isoformat()}
 
 # ---------------------------------------------------------------- pieces
 
+TZ = os.environ.get("PROFILE_TZ", "America/Sao_Paulo")
+
+
+def local(iso):
+    from zoneinfo import ZoneInfo
+    return dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(ZoneInfo(TZ))
+
+
+def ago(iso, now):
+    s = (now - dt.datetime.fromisoformat(iso.replace("Z", "+00:00"))).total_seconds()
+    for unit, n in (("d", 86400), ("h", 3600), ("min", 60)):
+        if s >= n:
+            return "%d %s ago" % (s // n, unit)
+    return "just now"
+
+
+def clip(text, n):
+    text = text.rstrip(".").lower()
+    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
+
+
 def header(p, data, theme):
-    s = Svg(W, 280, p, "zathi: always one more lap to go")
+    now = dt.datetime.fromisoformat(data["now"].replace("Z", "+00:00"))
+    s = Svg(W, 300, p, "zathi: always one more lap to go")
     s.t(48, 64, data["login"].upper(), "mono", 11, p["tertiary"], spacing=1.6)
-    s.t(W - 48, 64, "BUILT ON LIVERY", "mono", 11, p["tertiary"], "end", 1.6)
     s.t(44, 168, data["login"], "light", 96, p["primary"], spacing=-3)
-    s.t(48, 222, "always one more lap to go", "sans", 18, p["secondary"])
+    s.t(48, 214, "always one more lap to go", "sans", 18, p["secondary"])
+    if data.get("commits"):
+        c = data["commits"][0]
+        line = "last commit · %s · %s · %s" % (c["repo"], clip(c["message"], 48), ago(c["date"], now))
+        s.add('<line x1="48" x2="%d" y1="244" y2="244" stroke="%s"/>' % (W - 48, p["subtle"]))
+        s.t(48, 272, line, "sans", 13, p["tertiary"])
+    return s.render()
+
+
+FLAGS = (("critical", "critical"), ("caution", "caution"), ("ok", "ok"), ("ask", "ask"), ("select", "select"))
+
+
+def livery_strip(p, data, theme):
+    now = dt.datetime.fromisoformat(data["now"].replace("Z", "+00:00"))
+    s = Svg(W, 88, p, "built on livery")
+    s.t(48, 50, "built on livery", "medium", 15, p["primary"])
+    s.t(172, 50, "v%s" % data.get("livery_version", "0.1"), "mono", 12, p["tertiary"])
+    x = 232
+    for key, label in FLAGS:
+        s.add('<circle cx="%d" cy="45.5" r="4" fill="%s"/>' % (x, p[key]))
+        s.t(x + 10, 50, label.upper(), "mono", 10, p["tertiary"], spacing=1.2)
+        x += 20 + len(label) * 7.6 + 12
+    if data.get("livery_changed"):
+        s.t(W - 48, 50, "tokens changed " + ago(data["livery_changed"], now), "sans", 13, p["secondary"], "end")
     return s.render()
 
 
@@ -187,11 +261,11 @@ def activity(p, data, theme):
     cell, gap = 11, 3
     weeks = (len(days) + 6) // 7
     gx, gy = 48, 116
-    h = gy + 7 * (cell + gap) + 150
+    has_rhythm = bool(data.get("commits"))
+    h = gy + 7 * (cell + gap) + 150 + (130 if has_rhythm else 0)
     s = Svg(W, h, p, "a year of contributions")
     s.t(48, 48, "ACTIVITY", "mono", 11, p["tertiary"], spacing=1.6)
-    now = dt.datetime.fromisoformat(data["now"].replace("Z", "+00:00"))
-    s.t(W - 48, 48, "updated " + now.strftime("%d %b, %H:%M utc").lower(), "mono", 11, p["tertiary"], "end")
+    s.t(W - 48, 48, "updated " + local(data["now"]).strftime("%d %b, %H:%M").lower(), "mono", 11, p["tertiary"], "end")
     stats = [("%s" % format(total, ","), "contributions this year"),
              ("%d d" % longest, "longest streak"), ("%d d" % current, "current streak")]
     for i, (big, small) in enumerate(stats):
@@ -223,6 +297,23 @@ def activity(p, data, theme):
         s.add('<rect x="%d" y="%d" width="8" height="8" rx="2" fill="%s"/>' % (lx, by + 36, shades[i]))
         s.t(lx + 14, by + 44, label, "sans", 12, p["secondary"])
         lx += 14 + len(label) * 7 + 28
+    if has_rhythm:
+        hours = [0] * 24
+        for c in data["commits"]:
+            hours[local(c["date"]).hour] += 1
+        ry = by + 96
+        s.t(48, ry, "RHYTHM", "mono", 11, p["tertiary"], spacing=1.6)
+        peak = max(range(24), key=lambda i: hours[i])
+        s.t(W - 48, ry, "most commits around %02d h, local time" % peak, "sans", 12, p["secondary"], "end")
+        top_h, base = 44, ry + 64
+        slot = (W - 96) / 24
+        for i, n in enumerate(hours):
+            hh = max(2, top_h * n / max(max(hours), 1))
+            fill = p["ramp"][4] if i == peak else p["ramp"][2] if n else p["ramp"][1]
+            s.add('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="1.5" fill="%s"><title>%02d h · %d</title></rect>'
+                  % (48 + i * slot, base - hh, slot - 4, hh, fill, i, n))
+        for i in (0, 6, 12, 18):
+            s.t(48 + i * slot, base + 18, "%02d" % i, "mono", 10, p["tertiary"])
     return s.render()
 
 # ---------------------------------------------------------------- main
@@ -236,10 +327,11 @@ def main():
         data = json.load(open(a.sample))
     else:
         data = fetch(os.environ["GH_TOKEN"])
+    data["livery_version"] = tokens.get("version", "0.1")
     os.makedirs(OUT, exist_ok=True)
     for theme in ("dark", "light"):
         p = palette(tokens, theme)
-        for name, fn in (("header", header), ("activity", activity)):
+        for name, fn in (("header", header), ("livery", livery_strip), ("activity", activity)):
             with open(os.path.join(OUT, "%s-%s.svg" % (name, theme)), "w") as f:
                 f.write(fn(p, data, theme))
     print("built", len(os.listdir(OUT)), "images")
