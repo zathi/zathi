@@ -19,10 +19,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          # this repository uses sha-256 objects, so check out by branch name, not by commit
-          ref: ${{ github.ref_name }}
+      # this repository uses sha-256 objects, which actions/checkout cannot read yet,
+      # so clone with plain git, which picks the object format up from the server
+      - name: check out
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
