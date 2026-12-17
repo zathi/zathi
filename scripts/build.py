@@ -239,15 +239,16 @@ FLAGS = (("critical", "critical"), ("caution", "caution"), ("ok", "ok"), ("ask",
 def livery_strip(p, data, theme):
     now = dt.datetime.fromisoformat(data["now"].replace("Z", "+00:00"))
     s = Svg(W, 88, p, "built on livery")
-    # lockup from board 01: gap = the mark's radius, word height about 55 % of the mark
-    s.add(mark(44, 26, 36, p["primary"], p["caliper"]))
-    s.t(44 + 36 + 18, 52, "livery", "light", 26, p["primary"], spacing=-1)
-    s.t(176, 51, "v%s" % data.get("livery_version", "0.1"), "mono", 12, p["tertiary"])
-    x = 240
+    # "built on livery" followed by the mark; gap = the mark's radius, as on board 01
+    s.t(48, 51, "built on", "sans", 15, p["secondary"])
+    s.t(108, 52, "livery", "light", 26, p["primary"], spacing=-1)
+    s.add(mark(168 + 12, 30, 26, p["primary"], p["caliper"]))
+    s.t(222, 51, "v%s" % data.get("livery_version", "0.1"), "mono", 12, p["tertiary"])
+    x = 276
     for key, label in FLAGS:
         s.add('<circle cx="%d" cy="45.5" r="4" fill="%s"/>' % (x, p[key]))
         s.t(x + 10, 50, label.upper(), "mono", 10, p["tertiary"], spacing=1.2)
-        x += 20 + len(label) * 7.6 + 12
+        x += 20 + len(label) * 7.2 + 8
     if data.get("livery_changed"):
         s.t(W - 48, 50, "tokens changed " + ago(data["livery_changed"], now), "sans", 13, p["secondary"], "end")
     return s.render()
