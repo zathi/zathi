@@ -52,6 +52,7 @@ def palette(tokens, theme):
                      t["text.secondary"], t["text.primary"]]
         p["grain"] = (0, 0, 0, -0.35, 0.175)  # dark specks only
     ease = tokens["base"]["easing.default"]
+    p["caliper"] = b["dim"]  # carbon #4A4B50, the caliper shown on board 01
     p["ease"] = "cubic-bezier(%s)" % ",".join(str(x) for x in ease)
     p["morph"] = tokens["base"]["duration.morph"]
     return p
@@ -153,7 +154,7 @@ def fetch(token):
         ref = r["defaultBranchRef"]
         for n in ((ref or {}).get("target") or {}).get("history", {}).get("nodes", []):
             msg = n["messageHeadline"]
-            if r["name"] == LOGIN and msg == "rebuild profile images":
+            if r["name"] == LOGIN:
                 continue
             commits.append({"repo": r["name"], "message": msg, "date": n["committedDate"]})
     commits.sort(key=lambda x: x["date"], reverse=True)
@@ -212,15 +213,37 @@ def header(p, data, theme):
     return s.render()
 
 
+CALIPER = "M -34.28 26.78 A 43.5 43.5 0 0 1 -34.28 -26.78 L -26.79 -20.93 A 34 34 0 0 0 -26.79 20.93 Z"
+
+
+def mark(x, y, size, disc, caliper):
+    """livery's mark, as drawn on board 01: a brake disc seen face on, bitten by a slim caliper."""
+    k = size / 96
+    bobbins = "".join('<circle cx="%.2f" cy="%.2f" r="2.8" fill="%s"/>' % (cx, cy, disc) for cx, cy in
+                      ((0, -24), (20.78, -12), (20.78, 12), (0, 24), (-20.78, 12), (-20.78, -12)))
+    return (
+        '<g transform="translate(%.2f %.2f) scale(%.4f) translate(51.35 48)">'
+        '<defs><mask id="lvd"><rect x="-50" y="-50" width="100" height="100" fill="#fff"/>'
+        '<circle r="24" fill="none" stroke="#000" stroke-width="4.5"/><circle r="13" fill="#000"/></mask>'
+        '<mask id="lvc" maskUnits="userSpaceOnUse" x="-50" y="-50" width="100" height="100">'
+        '<rect x="-50" y="-50" width="100" height="100" fill="#fff"/>'
+        '<path d="%s" fill="#000" stroke="#000" stroke-width="11.40" stroke-linejoin="round"/></mask></defs>'
+        '<g mask="url(#lvc)"><circle r="40" fill="%s" mask="url(#lvd)"/>%s</g>'
+        '<path d="%s" fill="%s" stroke="%s" stroke-width="6.40" stroke-linejoin="round"/></g>'
+        % (x, y, k, CALIPER, disc, bobbins, CALIPER, caliper, caliper))
+
+
 FLAGS = (("critical", "critical"), ("caution", "caution"), ("ok", "ok"), ("ask", "ask"), ("select", "select"))
 
 
 def livery_strip(p, data, theme):
     now = dt.datetime.fromisoformat(data["now"].replace("Z", "+00:00"))
     s = Svg(W, 88, p, "built on livery")
-    s.t(48, 50, "built on livery", "medium", 15, p["primary"])
-    s.t(172, 50, "v%s" % data.get("livery_version", "0.1"), "mono", 12, p["tertiary"])
-    x = 232
+    # lockup from board 01: gap = the mark's radius, word height about 55 % of the mark
+    s.add(mark(44, 26, 36, p["primary"], p["caliper"]))
+    s.t(44 + 36 + 18, 52, "livery", "light", 26, p["primary"], spacing=-1)
+    s.t(176, 51, "v%s" % data.get("livery_version", "0.1"), "mono", 12, p["tertiary"])
+    x = 240
     for key, label in FLAGS:
         s.add('<circle cx="%d" cy="45.5" r="4" fill="%s"/>' % (x, p[key]))
         s.t(x + 10, 50, label.upper(), "mono", 10, p["tertiary"], spacing=1.2)
