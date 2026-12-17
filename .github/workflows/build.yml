@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: build-profile
@@ -18,6 +20,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       # this repository uses sha-256 objects, which actions/checkout cannot read yet,
       # so clone with plain git, which picks the object format up from the server
@@ -41,3 +46,8 @@ jobs:
           git add img
           git diff --cached --quiet || git commit -m "rebuild profile images"
           git push
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

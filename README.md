@@ -10,10 +10,12 @@
 </picture>
 </a>
 
+<a href="https://zathi.github.io/zathi/">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="img/activity-light.svg">
   <img src="img/activity-dark.svg" width="100%" alt="a year of contributions and the languages I write">
 </picture>
+</a>
 
 <details>
 <summary><sub>how this page works</sub></summary>
@@ -26,6 +28,6 @@ every image here is built on [livery](https://github.com/zathi/livery), my desig
 - colour is a flag, so the numbers stay in greys
 - nothing moves unless something is changing
 
-an action rebuilds the images every hour from the livery tokens, so a change in livery shows up here on its own
+an action rebuilds the images and [an interactive page](https://zathi.github.io/zathi/) every hour from the livery tokens, so a change in livery shows up here on its own
 
 </details>

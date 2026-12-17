@@ -358,7 +358,10 @@ def main():
         for name, fn in (("header", header), ("livery", livery_strip), ("activity", activity)):
             with open(os.path.join(OUT, "%s-%s.svg" % (name, theme)), "w") as f:
                 f.write(fn(p, data, theme))
-    print("built", len(os.listdir(OUT)), "images")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from site_page import write_site
+    write_site(data, tokens, os.path.join(ROOT, "site"), mark, local)
+    print("built", len(os.listdir(OUT)), "images and the page")
 
 
 if __name__ == "__main__":
