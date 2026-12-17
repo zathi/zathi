@@ -3,10 +3,12 @@
   <img src="img/header-dark.svg" width="100%" alt="zathi, always one more lap to go">
 </picture>
 
+<a href="https://github.com/zathi/livery">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="img/livery-light.svg">
   <img src="img/livery-dark.svg" width="100%" alt="built on livery, its version and its five flags">
 </picture>
+</a>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="img/activity-light.svg">
